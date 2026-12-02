@@ -148,8 +148,8 @@ const startServer = async () => {
 
   // Start HTTP & WebSocket Server
   if (process.env.NODE_ENV !== 'test') {
-    server.listen(PORT, () => {
-      console.log(`[Server] EchoRoom API is listening on port ${PORT}`);
+    server.listen(PORT, '0.0.0.0', () => {
+      console.log(`[Server] EchoRoom API is listening on 0.0.0.0:${PORT}`);
       console.log(`[Server] Health check: http://localhost:${PORT}/api/health`);
       console.log(`[Server] Readiness check: http://localhost:${PORT}/api/ready`);
     });

@@ -69,21 +69,21 @@ Render supports persistent Node.js processes and WebSockets out of the box on it
    - Log in to [dashboard.render.com](https://dashboard.render.com).
    - Click **New +** > **Web Service**.
    - Connect your GitHub repository (`Echoroom`).
-3. **Configure Service Settings:**
+3. **Configure Service Settings (or use `render.yaml` Blueprint):**
    - **Name:** `echoroom-backend` (or a name of your choice)
    - **Root Directory:** `backend`
    - **Environment:** `Node`
-   - **Build Command:** `npm install`
+   - **Build Command:** `npm ci`
    - **Start Command:** `node server.js`
+   - **Health Check Path:** `/api/ready`
    - **Plan:** `Free`
 4. **Configure Environment Variables on Render:**
-   In the **Environment** tab, add the following variables:
+   In the **Environment** tab, add the following variables (do **not** hardcode `PORT`; Render automatically injects `PORT`, defaulting to `10000`, and the server binds to `0.0.0.0`):
    | Key | Value | Notes |
    |---|---|---|
    | `NODE_ENV` | `production` | Enables production security & logging mode |
-   | `PORT` | `5000` | Render will bind this internally |
    | `MONGODB_URI` | `mongodb+srv://user:pass@cluster...` | Your Atlas connection string |
-   | `JWT_SECRET` | *(64-character random string)* | E.g., generated with `openssl rand -hex 32` |
+   | `JWT_SECRET` | *(64-character random string)* | E.g., generated with `openssl rand -hex 32` or Render `generateValue` |
    | `JWT_EXPIRES_IN` | `7d` | Token expiration duration |
    | `CLIENT_URL` | `https://your-frontend.vercel.app` | Will be updated once Vercel is deployed |
 5. **Deploy Service:**
