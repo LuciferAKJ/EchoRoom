@@ -6,7 +6,7 @@
 
 The project focuses on meaningful interaction rather than likes, follower counts, or popularity.
 
-- **Live application:** [EchoRoom](https://echoroom-mu.vercel.app)
+- **Live application:** [EchoRoom](https://echoroom-community.vercel.app)
 - **Source code:** [GitHub repository](https://github.com/LuciferAKJ/EchoRoom)
 
 ---
