@@ -16,6 +16,9 @@ import CommunityInsights from './pages/CommunityInsights';
 import SavedThoughts from './pages/SavedThoughts';
 import UserSettings from './pages/UserSettings';
 import AdminModeration from './pages/AdminModeration';
+import FAQ from './pages/FAQ';
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import SafetyGuidelines from './pages/SafetyGuidelines';
 import NotFound from './pages/NotFound';
 
 function App() {
@@ -38,6 +41,9 @@ function App() {
           <Route path="saved" element={<SavedThoughts />} />
           <Route path="settings" element={<UserSettings />} />
           <Route path="admin" element={<AdminModeration />} />
+          <Route path="faq" element={<FAQ />} />
+          <Route path="privacy" element={<PrivacyPolicy />} />
+          <Route path="safety" element={<SafetyGuidelines />} />
 
           {/* Fallback 404 */}
           <Route path="*" element={<NotFound />} />

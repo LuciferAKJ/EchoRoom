@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /faq
+Allow: /privacy
+Allow: /safety
+
+Disallow: /settings
+Disallow: /saved
+Disallow: /admin
+Disallow: /create
+Disallow: /login
+Disallow: /register
+Disallow: /rooms/
+Disallow: /thought/
+Disallow: /thoughts/
+
+Sitemap: https://echoroom.vercel.app/sitemap.xml

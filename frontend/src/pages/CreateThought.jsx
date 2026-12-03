@@ -3,13 +3,16 @@ import { useNavigate, Link } from 'react-router-dom';
 import Card, { CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
-import { Send, Clock, Sparkles, AlertCircle, LogIn } from 'lucide-react';
+import { Send, Sparkles, AlertCircle, LogIn, HeartHandshake } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import PageMeta from '../components/common/PageMeta';
 import { EMOTIONS, getEmotionStyle } from '../utils/emotionTheme';
 import api from '../api/client';
 
 export const CreateThought = () => {
-  const { user, identity, isAuthenticated } = useAuth();
+  const { identity, isAuthenticated } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [content, setContent] = useState('');
@@ -21,6 +24,7 @@ export const CreateThought = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
 
     if (!content.trim() || content.trim().length < 3) {
@@ -43,6 +47,7 @@ export const CreateThought = () => {
       });
 
       if (res.data.success) {
+        toast.success('Your thought has been shared.');
         navigate('/feed');
       }
     } catch (err) {
@@ -55,6 +60,11 @@ export const CreateThought = () => {
   if (!isAuthenticated) {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-5">
+        <PageMeta
+          title="Create a Thought | EchoRoom"
+          description="Share an anonymous thought on EchoRoom."
+          noIndex
+        />
         <div className="w-12 h-12 mx-auto rounded-xl bg-echo-lavender/15 border border-echo-lavender/30 flex items-center justify-center text-echo-lavender">
           <Sparkles className="w-6 h-6" />
         </div>
@@ -83,6 +93,11 @@ export const CreateThought = () => {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 py-2">
+      <PageMeta
+        title="Create a Thought | EchoRoom"
+        description="Share an anonymous thought on EchoRoom."
+        noIndex
+      />
       <div>
         <h1 className="text-2xl font-serif font-bold text-echo-text">Release a Thought</h1>
         <p className="text-xs text-echo-muted mt-1">
@@ -90,10 +105,10 @@ export const CreateThought = () => {
         </p>
       </div>
 
-      <Card className="p-6 space-y-6">
+      <Card className="p-4 sm:p-6 space-y-6">
         {errorMsg && (
-          <div className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div role="alert" className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -102,7 +117,7 @@ export const CreateThought = () => {
           {/* Thought Textarea */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
+              <label htmlFor="thought-content" className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
                 Your Anonymous Thought
               </label>
               <span className={`text-[11px] ${content.length > 1900 ? 'text-echo-coral font-medium' : 'text-echo-subtle'}`}>
@@ -110,6 +125,7 @@ export const CreateThought = () => {
               </span>
             </div>
             <textarea
+              id="thought-content"
               rows={5}
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -156,10 +172,11 @@ export const CreateThought = () => {
               placeholder="e.g. exams, burnout, solitude"
             />
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
+              <label htmlFor="thought-lifespan" className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
                 Thought Lifespan
               </label>
               <select
+                id="thought-lifespan"
                 value={expirationSetting}
                 onChange={(e) => setExpirationSetting(e.target.value)}
                 className="w-full bg-echo-surface border border-echo-border rounded-lg px-3 py-2.5 text-echo-text focus:outline-none focus:border-echo-lavender text-sm"
@@ -172,16 +189,29 @@ export const CreateThought = () => {
             </div>
           </div>
 
+          {/* Gentle Safety Reminder */}
+          <div className="p-3 rounded-lg bg-echo-surface/70 border border-echo-border/60 flex items-start gap-2.5 text-xs text-echo-muted leading-relaxed">
+            <HeartHandshake className="w-4 h-4 text-echo-lavender shrink-0 mt-0.5" aria-hidden="true" />
+            <p>
+              EchoRoom is a peer-support space, not a crisis or medical service. If you are in immediate distress, please reach out to local emergency services or review our{' '}
+              <Link to="/safety" className="text-echo-lavender hover:underline">
+                Safety Guidelines
+              </Link>
+              .
+            </p>
+          </div>
+
           {/* Footer Capsule & Action */}
           <div className="pt-2 border-t border-echo-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <div
-                className="w-6 h-6 rounded-full flex items-center justify-center text-echo-bg text-xs font-bold"
+                className="w-6 h-6 rounded-full flex items-center justify-center text-echo-bg text-xs font-bold shrink-0"
                 style={{ backgroundColor: avatarColor }}
+                aria-hidden="true"
               >
                 {pseudonym.charAt(0).toUpperCase()}
               </div>
-              <span className="text-xs text-echo-subtle">
+              <span className="text-xs text-echo-subtle truncate">
                 Posting as: <strong className="text-echo-text font-medium">{pseudonym}</strong>
               </span>
             </div>

@@ -1,13 +1,26 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import Card, { CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
-import { Sparkles, Shield, RefreshCw, Key, CheckCircle, AlertCircle } from 'lucide-react';
+import PageMeta from '../components/common/PageMeta';
+import { Sparkles, Shield, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import api from '../api/client';
+
+const AVATAR_SWATCHES = [
+  { color: '#b4a0e5', label: 'Lavender' },
+  { color: '#8ea4d2', label: 'Periwinkle' },
+  { color: '#4eab8b', label: 'Emerald' },
+  { color: '#e28678', label: 'Coral' },
+  { color: '#e0a05a', label: 'Amber' },
+  { color: '#dc6b7f', label: 'Rose' },
+];
 
 export const UserSettings = () => {
   const { user, identity, updateIdentity, isAuthenticated } = useAuth();
+  const toast = useToast();
 
   const [pseudonym, setPseudonym] = useState(identity?.pseudonym || '');
   const [bio, setBio] = useState(identity?.bio || '');
@@ -41,54 +54,74 @@ export const UserSettings = () => {
 
   const handleSaveIdentity = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setSuccessMsg('');
     setErrorMsg('');
-    setSaving(true);
 
-    const res = await updateIdentity({ pseudonym, bio, avatarColor });
+    if (!pseudonym.trim() || pseudonym.trim().length < 3) {
+      setErrorMsg('Display pseudonym must be at least 3 characters.');
+      return;
+    }
+
+    setSaving(true);
+    const res = await updateIdentity({ pseudonym: pseudonym.trim(), bio: bio.trim(), avatarColor });
     setSaving(false);
 
     if (res.success) {
-      setSuccessMsg('Anonymous persona updated successfully!');
+      const msg = 'Anonymous persona updated successfully.';
+      setSuccessMsg(msg);
+      toast.success(msg);
       setTimeout(() => setSuccessMsg(''), 4000);
     } else {
-      setErrorMsg(res.error || 'Failed to update persona.');
+      const errMsg = res.error || 'Failed to update persona.';
+      setErrorMsg(errMsg);
+      toast.error(errMsg);
     }
   };
 
   if (!isAuthenticated) {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-4">
+        <PageMeta
+          title="Account Settings | EchoRoom"
+          description="Manage your EchoRoom anonymous persona."
+          noIndex
+        />
         <h2 className="text-xl font-serif font-bold text-echo-text">Identity Settings</h2>
         <p className="text-xs text-echo-muted">
           Please log in to manage your anonymous persona and privacy settings.
         </p>
-        <a href="/login" className="echo-btn-primary">
-          Log In
-        </a>
+        <Link to="/login" className="inline-block">
+          <Button size="sm">Log In</Button>
+        </Link>
       </div>
     );
   }
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
+      <PageMeta
+        title="Account Settings | EchoRoom"
+        description="Customize your anonymous persona and review account privacy on EchoRoom."
+        noIndex
+      />
       <div className="pb-2 border-b border-echo-border/60">
-        <h1 className="text-2xl font-serif font-bold text-echo-text">Identity & Settings</h1>
+        <h1 className="text-2xl font-serif font-bold text-echo-text">Identity &amp; Settings</h1>
         <p className="text-xs text-echo-muted mt-1">
           Customize your public anonymous persona and review account privacy.
         </p>
       </div>
 
       {successMsg && (
-        <div className="p-3 rounded-lg bg-echo-emerald/15 border border-echo-emerald/30 flex items-center gap-2 text-xs text-echo-emerald">
-          <CheckCircle className="w-4 h-4 shrink-0" />
+        <div role="status" className="p-3 rounded-lg bg-echo-emerald/15 border border-echo-emerald/30 flex items-center gap-2 text-xs text-echo-emerald">
+          <CheckCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div role="alert" className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose">
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
@@ -124,11 +157,37 @@ export const UserSettings = () => {
               </div>
             </div>
 
+            <div className="space-y-2">
+              <span className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
+                Avatar Tone
+              </span>
+              <div className="flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="Avatar color">
+                {AVATAR_SWATCHES.map((swatch) => {
+                  const selected = avatarColor?.toLowerCase() === swatch.color.toLowerCase();
+                  return (
+                    <button
+                      key={swatch.color}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={swatch.label}
+                      onClick={() => setAvatarColor(swatch.color)}
+                      className={`w-7 h-7 rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-echo-lavender ${
+                        selected ? 'ring-2 ring-echo-text ring-offset-2 ring-offset-echo-card scale-110' : 'opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: swatch.color }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
+              <label htmlFor="identity-bio" className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
                 Ephemeral Bio / Intention
               </label>
               <textarea
+                id="identity-bio"
                 rows={2}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}

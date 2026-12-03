@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import Card, { CardHeader, CardContent, CardFooter } from '../components/ui/Card';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import PageMeta from '../components/common/PageMeta';
 import {
   Heart,
-  MessageCircle,
   ArrowLeft,
   Send,
-  Sparkles,
   Clock,
   AlertCircle,
   Bookmark,
@@ -15,18 +14,31 @@ import {
   Flag,
   X,
   CheckCircle,
+  Pencil,
 } from 'lucide-react';
-import { getEmotionStyle, formatRelativeTime } from '../utils/emotionTheme';
+import { EMOTIONS, getEmotionStyle, formatRelativeTime } from '../utils/emotionTheme';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import api from '../api/client';
 
 export const ThoughtDetails = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user, identity, isAuthenticated } = useAuth();
+  const toast = useToast();
 
   const [thought, setThought] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Edit / Delete Thought State (Author only)
+  const [isEditingThought, setIsEditingThought] = useState(false);
+  const [editContent, setEditContent] = useState('');
+  const [editEmotion, setEditEmotion] = useState('Hopeful');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [confirmDeleteThought, setConfirmDeleteThought] = useState(false);
+  const [deletingThought, setDeletingThought] = useState(false);
 
   // Empathy State
   const [empathyCounts, setEmpathyCounts] = useState({
@@ -49,6 +61,8 @@ export const ThoughtDetails = () => {
   const [commentText, setCommentText] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState('');
+  const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState(null);
+  const [deletingCommentId, setDeletingCommentId] = useState(null);
 
   // Report Modal State
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -56,11 +70,14 @@ export const ThoughtDetails = () => {
   const [reportDetails, setReportDetails] = useState('');
   const [reporting, setReporting] = useState(false);
   const [reportSuccess, setReportSuccess] = useState('');
+  const [reportError, setReportError] = useState('');
 
   const handleReportThought = async (e) => {
     e.preventDefault();
+    if (reporting) return;
+    setReportError('');
     if (!isAuthenticated) {
-      alert('Please log in to report content.');
+      toast.info('Please log in to report content.');
       return;
     }
     setReporting(true);
@@ -73,14 +90,15 @@ export const ThoughtDetails = () => {
       });
       if (res.data.success) {
         setReportSuccess('Thank you. This thought has been submitted to the moderation team.');
+        toast.success('Report submitted for moderation review.');
         setTimeout(() => {
           setReportModalOpen(false);
           setReportSuccess('');
           setReportDetails('');
-        }, 2500);
+        }, 2000);
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to submit report.');
+      setReportError(err.response?.data?.message || 'Failed to submit report.');
     } finally {
       setReporting(false);
     }
@@ -154,7 +172,7 @@ export const ThoughtDetails = () => {
   // Handle Empathy Reaction Toggle
   const handleToggleEmpathy = async (reactionType) => {
     if (!isAuthenticated) {
-      alert('Please log in or create an anonymous identity to send empathy.');
+      toast.info('Please log in or create an anonymous identity to send empathy.');
       return;
     }
     if (reacting) return;
@@ -171,7 +189,7 @@ export const ThoughtDetails = () => {
         }
       }
     } catch (err) {
-      console.error('Failed to toggle empathy:', err);
+      toast.error(err.response?.data?.message || 'Failed to update empathy response.');
     } finally {
       setReacting(false);
     }
@@ -180,7 +198,7 @@ export const ThoughtDetails = () => {
   // Handle Bookmark Toggle
   const handleToggleBookmark = async () => {
     if (!isAuthenticated) {
-      alert('Please log in to save thoughts to your personal bookmarks.');
+      toast.info('Please log in to save thoughts to your personal bookmarks.');
       return;
     }
     if (savingBookmark) return;
@@ -190,17 +208,79 @@ export const ThoughtDetails = () => {
       const res = await api.post(`/thoughts/${id}/save`);
       if (res.data.success) {
         setIsSaved(res.data.isSaved);
+        toast.success(res.data.isSaved ? 'Thought saved to your bookmarks.' : 'Removed from bookmarks.');
       }
     } catch (err) {
-      console.error('Failed to toggle bookmark:', err);
+      toast.error(err.response?.data?.message || 'Failed to update bookmark.');
     } finally {
       setSavingBookmark(false);
+    }
+  };
+
+  // Handle Edit Thought
+  const startEditingThought = () => {
+    setEditContent(thought?.content || '');
+    setEditEmotion(thought?.emotion || 'Hopeful');
+    setEditError('');
+    setIsEditingThought(true);
+  };
+
+  const handleSaveThoughtEdit = async (e) => {
+    e.preventDefault();
+    if (savingEdit) return;
+    setEditError('');
+
+    if (!editContent.trim() || editContent.trim().length < 3) {
+      setEditError('Thought must be at least 3 characters.');
+      return;
+    }
+    if (editContent.trim().length > 2000) {
+      setEditError('Thoughts are limited to 2000 characters.');
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const res = await api.patch(`/thoughts/${id}`, {
+        content: editContent.trim(),
+        emotion: editEmotion,
+      });
+      if (res.data.success) {
+        setThought((prev) => ({
+          ...prev,
+          content: res.data.data.content,
+          emotion: res.data.data.emotion,
+        }));
+        setIsEditingThought(false);
+        toast.success('Your thought has been updated.');
+      }
+    } catch (err) {
+      setEditError(err.response?.data?.message || 'Failed to update thought.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // Handle Delete Thought
+  const handleDeleteThought = async () => {
+    if (deletingThought) return;
+    setDeletingThought(true);
+    try {
+      const res = await api.delete(`/thoughts/${id}`);
+      if (res.data.success) {
+        toast.success('Your thought has been removed.');
+        navigate('/feed');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to delete thought.');
+      setDeletingThought(false);
     }
   };
 
   // Handle Add Comment
   const handleAddComment = async (e) => {
     e.preventDefault();
+    if (submittingComment) return;
     setCommentError('');
 
     if (!commentText.trim()) return;
@@ -222,6 +302,7 @@ export const ThoughtDetails = () => {
           ...prev,
           commentCount: (prev.commentCount || 0) + 1,
         }));
+        toast.success('Your response has been posted.');
       }
     } catch (err) {
       setCommentError(err.response?.data?.message || 'Failed to submit response.');
@@ -232,8 +313,8 @@ export const ThoughtDetails = () => {
 
   // Handle Delete Comment
   const handleDeleteComment = async (commentId) => {
-    if (!confirm('Are you sure you want to remove this response?')) return;
-
+    if (deletingCommentId) return;
+    setDeletingCommentId(commentId);
     try {
       const res = await api.delete(`/thoughts/${id}/comments/${commentId}`);
       if (res.data.success) {
@@ -242,9 +323,13 @@ export const ThoughtDetails = () => {
           ...prev,
           commentCount: Math.max(0, (prev.commentCount || 1) - 1),
         }));
+        setConfirmDeleteCommentId(null);
+        toast.success('Response removed.');
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to remove response.');
+      toast.error(err.response?.data?.message || 'Failed to remove response.');
+    } finally {
+      setDeletingCommentId(null);
     }
   };
 
@@ -289,33 +374,42 @@ export const ThoughtDetails = () => {
   const pseudonym = author.pseudonym || 'Quiet Wanderer';
   const avatarColor = author.avatarColor || '#b4a0e5';
   const emotionStyle = getEmotionStyle(thought.emotion);
+  const isThoughtAuthor = Boolean(
+    identity?._id && (author._id === identity._id || thought.authorIdentity === identity._id)
+  );
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6 py-2">
+    <div className="max-w-2xl mx-auto space-y-6 py-2 min-w-0">
+      <PageMeta
+        title="Thought Discussion | EchoRoom"
+        description="Read and respond with empathy to an anonymous thought on EchoRoom."
+        noIndex
+      />
       <Link
         to="/feed"
         className="inline-flex items-center gap-1.5 text-xs text-echo-muted hover:text-echo-text transition-colors"
       >
-        <ArrowLeft className="w-3.5 h-3.5" /> Back to thought stream
+        <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Back to thought stream
       </Link>
 
       {/* Main Thought Card */}
       <Card padding="lg" className="space-y-5 shadow-elevated">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div
               className="w-9 h-9 rounded-full flex items-center justify-center text-echo-bg text-sm font-bold shrink-0"
               style={{ backgroundColor: avatarColor }}
+              aria-hidden="true"
             >
               {pseudonym.charAt(0).toUpperCase()}
             </div>
-            <div>
-              <p className="text-sm font-semibold text-echo-text">{pseudonym}</p>
-              <div className="flex items-center gap-2 text-[10px] text-echo-subtle">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-echo-text truncate">{pseudonym}</p>
+              <div className="flex flex-wrap items-center gap-2 text-[10px] text-echo-subtle">
                 <span>Shared {formatRelativeTime(thought.createdAt)}</span>
                 {thought.expirationSetting !== 'never' && (
                   <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
+                    <Clock className="w-3 h-3" aria-hidden="true" />
                     <span>Lifespan: {thought.expirationSetting}</span>
                   </span>
                 )}
@@ -323,35 +417,81 @@ export const ThoughtDetails = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <span
               className={`px-3 py-1 rounded-full text-xs font-medium border flex items-center gap-1.5 ${emotionStyle.badge}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${emotionStyle.dot}`}></span>
+              <span className={`w-1.5 h-1.5 rounded-full ${emotionStyle.dot}`} aria-hidden="true"></span>
               {thought.emotion}
             </span>
 
             <button
+              type="button"
               onClick={handleToggleBookmark}
               title={isSaved ? 'Remove bookmark' : 'Save bookmark'}
+              aria-label={isSaved ? 'Remove bookmark' : 'Save bookmark'}
+              aria-pressed={isSaved}
               className={`p-2 rounded-lg border transition-all ${
                 isSaved
                   ? 'bg-echo-lavender/20 border-echo-lavender text-echo-lavender shadow-sm'
                   : 'bg-echo-surface border-echo-border text-echo-subtle hover:text-echo-text hover:border-echo-muted/50'
               }`}
             >
-              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-echo-lavender' : ''}`} />
+              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-echo-lavender' : ''}`} aria-hidden="true" />
             </button>
 
+            {isThoughtAuthor && (
+              <>
+                <button
+                  type="button"
+                  onClick={startEditingThought}
+                  title="Edit thought"
+                  aria-label="Edit thought"
+                  className="p-2 rounded-lg border bg-echo-surface border-echo-border text-echo-subtle hover:text-echo-lavender hover:border-echo-lavender/40 transition-all"
+                >
+                  <Pencil className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteThought((prev) => !prev)}
+                  title="Delete thought"
+                  aria-label="Delete thought"
+                  className="p-2 rounded-lg border bg-echo-surface border-echo-border text-echo-subtle hover:text-echo-rose hover:border-echo-rose/40 transition-all"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+
             <button
-              onClick={() => setReportModalOpen(true)}
+              type="button"
+              onClick={() => {
+                setReportError('');
+                setReportModalOpen(true);
+              }}
               title="Report inappropriate content"
+              aria-label="Report inappropriate content"
               className="p-2 rounded-lg border bg-echo-surface border-echo-border text-echo-subtle hover:text-echo-rose hover:border-echo-rose/40 transition-all"
             >
-              <Flag className="w-4 h-4" />
+              <Flag className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
+
+        {/* Inline Delete Thought Confirmation */}
+        {confirmDeleteThought && (
+          <div role="alert" className="p-3 rounded-lg bg-echo-rose/10 border border-echo-rose/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-echo-text">Remove this thought permanently?</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setConfirmDeleteThought(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="danger" loading={deletingThought} onClick={handleDeleteThought}>
+                Confirm Delete
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* Report Modal */}
         {reportModalOpen && (
@@ -377,6 +517,11 @@ export const ThoughtDetails = () => {
                 </div>
               ) : (
                 <form onSubmit={handleReportThought} className="space-y-4">
+                  {reportError && (
+                    <div role="alert" className="p-2.5 rounded-lg bg-echo-rose/15 border border-echo-rose/30 text-xs text-echo-rose">
+                      {reportError}
+                    </div>
+                  )}
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
                       Reason for Report
@@ -432,9 +577,61 @@ export const ThoughtDetails = () => {
           </div>
         )}
 
-        <p className="text-base sm:text-lg text-echo-text leading-relaxed font-serif italic py-2 whitespace-pre-wrap">
-          "{thought.content}"
-        </p>
+        {isEditingThought ? (
+          <form onSubmit={handleSaveThoughtEdit} className="space-y-4 p-4 rounded-xl bg-echo-surface/70 border border-echo-border">
+            {editError && (
+              <div role="alert" className="p-2.5 rounded-lg bg-echo-rose/15 border border-echo-rose/30 text-xs text-echo-rose">
+                {editError}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <label htmlFor="edit-thought-content" className="block text-xs font-medium text-echo-muted uppercase tracking-wider">
+                Edit Your Thought
+              </label>
+              <textarea
+                id="edit-thought-content"
+                rows={4}
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+                maxLength={2000}
+                className="echo-input resize-none leading-relaxed"
+                required
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {EMOTIONS.map((emo) => {
+                const isSelected = editEmotion === emo;
+                const style = getEmotionStyle(emo);
+                return (
+                  <button
+                    key={emo}
+                    type="button"
+                    onClick={() => setEditEmotion(emo)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                      isSelected
+                        ? `${style.badge} font-semibold ring-1 ring-echo-lavender/50`
+                        : 'bg-echo-card border border-echo-border text-echo-muted hover:text-echo-text'
+                    }`}
+                  >
+                    {emo}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditingThought(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" loading={savingEdit}>
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-base sm:text-lg text-echo-text leading-relaxed font-serif italic py-2 whitespace-pre-wrap break-words">
+            &ldquo;{thought.content}&rdquo;
+          </p>
+        )}
 
         {thought.topics && thought.topics.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
@@ -500,11 +697,12 @@ export const ThoughtDetails = () => {
         {/* Add Comment Input */}
         <form onSubmit={handleAddComment} className="space-y-2">
           {commentError && (
-            <p className="text-xs text-echo-rose">{commentError}</p>
+            <p role="alert" className="text-xs text-echo-rose">{commentError}</p>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
+              aria-label="Write a supportive anonymous response"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder={
@@ -521,6 +719,7 @@ export const ThoughtDetails = () => {
               size="sm"
               disabled={!isAuthenticated || !commentText.trim()}
               loading={submittingComment}
+              className="shrink-0"
             >
               Reply
             </Button>
@@ -540,36 +739,60 @@ export const ThoughtDetails = () => {
               const cAvatar = cAuthor.avatarColor || '#b4a0e5';
               const isMine =
                 identity && cAuthor._id && identity._id === cAuthor._id;
+              const isConfirmingDelete = confirmDeleteCommentId === comment._id;
 
               return (
                 <Card key={comment._id} padding="sm" className="bg-echo-surface/60">
-                  <div className="flex items-center justify-between pb-1.5 border-b border-echo-border/30">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-echo-border/30">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className="w-5 h-5 rounded-full flex items-center justify-center text-echo-bg text-[10px] font-bold"
+                        className="w-5 h-5 rounded-full flex items-center justify-center text-echo-bg text-[10px] font-bold shrink-0"
                         style={{ backgroundColor: cAvatar }}
+                        aria-hidden="true"
                       >
                         {cPseudonym.charAt(0).toUpperCase()}
                       </div>
-                      <span className="text-xs font-medium text-echo-text">
+                      <span className="text-xs font-medium text-echo-text truncate">
                         {cPseudonym}
                       </span>
-                      <span className="text-[10px] text-echo-subtle">
+                      <span className="text-[10px] text-echo-subtle whitespace-nowrap">
                         {formatRelativeTime(comment.createdAt)}
                       </span>
                     </div>
 
                     {(isMine || user?.role === 'admin') && (
-                      <button
-                        onClick={() => handleDeleteComment(comment._id)}
-                        title="Delete response"
-                        className="text-echo-subtle hover:text-echo-rose p-1 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      isConfirmingDelete ? (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCommentId(null)}
+                            className="text-[11px] text-echo-muted hover:text-echo-text px-1.5 py-0.5"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingCommentId === comment._id}
+                            onClick={() => handleDeleteComment(comment._id)}
+                            className="text-[11px] text-echo-rose font-semibold hover:underline px-1.5 py-0.5"
+                          >
+                            {deletingCommentId === comment._id ? 'Removing...' : 'Confirm'}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteCommentId(comment._id)}
+                          title="Delete response"
+                          aria-label="Delete response"
+                          className="text-echo-subtle hover:text-echo-rose p-1 transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )
                     )}
                   </div>
-                  <p className="text-xs text-echo-text/90 leading-relaxed pt-1.5 whitespace-pre-wrap">
+                  <p className="text-xs text-echo-text/90 leading-relaxed pt-1.5 whitespace-pre-wrap break-words">
                     {comment.content}
                   </p>
                 </Card>

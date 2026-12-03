@@ -10,5 +10,6 @@ export default defineConfig({
     include: ['src/test/**/*.test.jsx'],
     exclude: ['node_modules', 'dist'],
     pool: 'forks',
+    maxWorkers: 1,
   },
 });

@@ -2,15 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Card, { CardHeader, CardTitle, CardContent, CardFooter } from '../components/ui/Card';
 import Button from '../components/ui/Button';
-import { Heart, MessageCircle, Search, Filter, Sparkles, Clock, X, ChevronLeft, ChevronRight, Bookmark } from 'lucide-react';
+import { Heart, MessageCircle, Search, Sparkles, X, ChevronLeft, ChevronRight, Bookmark, AlertCircle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import PageMeta from '../components/common/PageMeta';
 import { EMOTIONS, getEmotionStyle, formatRelativeTime } from '../utils/emotionTheme';
 import api from '../api/client';
 
 export const HomeFeed = () => {
   const { isAuthenticated } = useAuth();
+  const toast = useToast();
   const [thoughts, setThoughts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [feedError, setFeedError] = useState('');
   const [selectedEmotion, setSelectedEmotion] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
@@ -21,21 +25,23 @@ export const HomeFeed = () => {
 
   const handleToggleSave = async (thoughtId) => {
     if (!isAuthenticated) {
-      alert('Please log in to bookmark reflections.');
+      toast.info('Please log in to bookmark reflections.');
       return;
     }
     try {
       const res = await api.post(`/thoughts/${thoughtId}/save`);
       if (res.data.success) {
         setSavedMap((prev) => ({ ...prev, [thoughtId]: res.data.isSaved }));
+        toast.success(res.data.isSaved ? 'Thought saved to your bookmarks.' : 'Removed from bookmarks.');
       }
-    } catch (e) {
-      console.error('Failed to toggle save:', e);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update bookmark.');
     }
   };
 
   const fetchThoughts = async () => {
     setLoading(true);
+    setFeedError('');
     try {
       let endpoint = '/thoughts';
       const params = new URLSearchParams();
@@ -62,7 +68,7 @@ export const HomeFeed = () => {
         }
       }
     } catch (err) {
-      console.error('Failed to load feed thoughts:', err);
+      setFeedError(err.response?.data?.message || 'Unable to load thoughts right now. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -86,6 +92,11 @@ export const HomeFeed = () => {
 
   return (
     <div className="space-y-6">
+      <PageMeta
+        title="Thought Feed | EchoRoom"
+        description="Browse anonymous thoughts filtered by emotion and topic on EchoRoom."
+        noIndex
+      />
       {/* Feed Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-echo-border/60">
         <div>
@@ -126,6 +137,7 @@ export const HomeFeed = () => {
         <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
           <span className="text-xs text-echo-subtle">Sort:</span>
           <button
+            type="button"
             onClick={() => {
               setSortBy('newest');
               setPage(1);
@@ -139,6 +151,7 @@ export const HomeFeed = () => {
             Newest
           </button>
           <button
+            type="button"
             onClick={() => {
               setSortBy('popular');
               setPage(1);
@@ -155,8 +168,9 @@ export const HomeFeed = () => {
       </div>
 
       {/* Emotion Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" role="group" aria-label="Filter thoughts by emotion">
         <button
+          type="button"
           onClick={() => {
             setSelectedEmotion('All');
             setPage(1);
@@ -175,6 +189,7 @@ export const HomeFeed = () => {
           return (
             <button
               key={emo}
+              type="button"
               onClick={() => {
                 setSelectedEmotion(emo);
                 setPage(1);
@@ -185,7 +200,7 @@ export const HomeFeed = () => {
                   : 'bg-echo-surface border border-echo-border text-echo-muted hover:text-echo-text hover:border-echo-muted/50'
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? style.dot : 'bg-echo-subtle'}`}></span>
+              <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? style.dot : 'bg-echo-subtle'}`} aria-hidden="true"></span>
               <span>{emo}</span>
             </button>
           );
@@ -208,6 +223,17 @@ export const HomeFeed = () => {
             </Card>
           ))}
         </div>
+      ) : feedError ? (
+        <Card padding="lg" role="alert" className="text-center py-10 space-y-3 border-echo-rose/30">
+          <AlertCircle className="w-8 h-8 mx-auto text-echo-rose" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-echo-text">Could not load thoughts</h3>
+          <p className="text-xs text-echo-muted max-w-sm mx-auto">{feedError}</p>
+          <div className="pt-1">
+            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchThoughts}>
+              Try Again
+            </Button>
+          </div>
+        </Card>
       ) : thoughts.length === 0 ? (
         <Card padding="lg" className="text-center py-12 space-y-3">
           <Sparkles className="w-8 h-8 mx-auto text-echo-subtle" />
@@ -235,45 +261,49 @@ export const HomeFeed = () => {
 
             return (
               <Card key={thought._id} hover padding="md">
-                <CardHeader>
-                  <div className="flex items-center gap-2.5">
+                <CardHeader className="flex-wrap gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div
                       className="w-7 h-7 rounded-full flex items-center justify-center text-echo-bg text-xs font-bold shrink-0"
                       style={{ backgroundColor: avatarColor }}
+                      aria-hidden="true"
                     >
                       {pseudonym.charAt(0).toUpperCase()}
                     </div>
-                    <div>
-                      <span className="text-xs font-semibold text-echo-text">{pseudonym}</span>
-                      <span className="text-[10px] text-echo-subtle ml-2">
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-echo-text break-words">{pseudonym}</span>
+                      <span className="text-[10px] text-echo-subtle ml-2 whitespace-nowrap">
                         {formatRelativeTime(thought.createdAt)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border flex items-center gap-1 ${emotionStyle.badge}`}
                     >
-                      <span className={`w-1 h-1 rounded-full ${emotionStyle.dot}`}></span>
+                      <span className={`w-1 h-1 rounded-full ${emotionStyle.dot}`} aria-hidden="true"></span>
                       {thought.emotion}
                     </span>
                     <button
+                      type="button"
                       onClick={() => handleToggleSave(thought._id)}
                       title="Bookmark thought"
+                      aria-label={savedMap[thought._id] ? 'Remove bookmark' : 'Bookmark thought'}
+                      aria-pressed={Boolean(savedMap[thought._id])}
                       className={`p-1.5 rounded-lg border transition-all ${
                         savedMap[thought._id]
                           ? 'bg-echo-lavender/20 border-echo-lavender text-echo-lavender'
                           : 'bg-echo-surface border-echo-border text-echo-subtle hover:text-echo-text'
                       }`}
                     >
-                      <Bookmark className={`w-3.5 h-3.5 ${savedMap[thought._id] ? 'fill-echo-lavender' : ''}`} />
+                      <Bookmark className={`w-3.5 h-3.5 ${savedMap[thought._id] ? 'fill-echo-lavender' : ''}`} aria-hidden="true" />
                     </button>
                   </div>
                 </CardHeader>
 
-                <CardContent className="space-y-3">
-                  <p className="text-sm text-echo-text leading-relaxed font-sans whitespace-pre-wrap">
+                <CardContent className="space-y-3 min-w-0">
+                  <p className="text-sm text-echo-text leading-relaxed font-sans whitespace-pre-wrap break-words">
                     {thought.content}
                   </p>
 
@@ -282,7 +312,7 @@ export const HomeFeed = () => {
                       {thought.topics.map((t) => (
                         <span
                           key={t}
-                          className="px-2 py-0.5 rounded text-[10px] bg-echo-surface border border-echo-border/60 text-echo-subtle"
+                          className="px-2 py-0.5 rounded text-[10px] bg-echo-surface border border-echo-border/60 text-echo-subtle break-all"
                         >
                           #{t}
                         </span>
@@ -291,7 +321,7 @@ export const HomeFeed = () => {
                   )}
                 </CardContent>
 
-                <CardFooter>
+                <CardFooter className="flex-wrap gap-2">
                   <div className="flex items-center gap-4 text-xs text-echo-muted">
                     <Link
                       to={`/thought/${thought._id}`}
@@ -324,7 +354,7 @@ export const HomeFeed = () => {
 
       {/* Pagination Controls */}
       {pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between pt-4 border-t border-echo-border/60 text-xs text-echo-muted">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-echo-border/60 text-xs text-echo-muted">
           <span>
             Page {pagination.page} of {pagination.totalPages} ({pagination.total} thoughts)
           </span>

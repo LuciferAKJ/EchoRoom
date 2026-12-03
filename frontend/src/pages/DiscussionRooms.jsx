@@ -3,17 +3,21 @@ import { Link, useNavigate } from 'react-router-dom';
 import Card, { CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
-import { Users, Plus, MessageSquare, Sparkles, X, AlertCircle } from 'lucide-react';
+import { Plus, MessageSquare, Sparkles, X, AlertCircle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import PageMeta from '../components/common/PageMeta';
 import { formatRelativeTime } from '../utils/emotionTheme';
 import api from '../api/client';
 
 export const DiscussionRooms = () => {
-  const { isAuthenticated, identity } = useAuth();
+  const { isAuthenticated } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [roomsError, setRoomsError] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   // Form State
@@ -24,13 +28,14 @@ export const DiscussionRooms = () => {
 
   const fetchRooms = async () => {
     setLoading(true);
+    setRoomsError('');
     try {
       const res = await api.get('/rooms');
       if (res.data.success) {
         setRooms(res.data.data || []);
       }
     } catch (err) {
-      console.error('Failed to load rooms:', err);
+      setRoomsError(err.response?.data?.message || 'Unable to load discussion rooms.');
     } finally {
       setLoading(false);
     }
@@ -42,6 +47,7 @@ export const DiscussionRooms = () => {
 
   const handleCreateRoom = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setFormError('');
 
     if (!title.trim() || !topic.trim()) {
@@ -65,6 +71,7 @@ export const DiscussionRooms = () => {
         setShowCreateModal(false);
         setTitle('');
         setTopic('');
+        toast.success('Discussion room opened.');
         navigate(`/rooms/${res.data.data._id}`);
       }
     } catch (err) {
@@ -74,8 +81,21 @@ export const DiscussionRooms = () => {
     }
   };
 
+  const handleOpenCreateModal = () => {
+    if (!isAuthenticated) {
+      toast.info('Please sign in or create an anonymous identity to start a room.');
+      return;
+    }
+    setShowCreateModal(true);
+  };
+
   return (
     <div className="space-y-6">
+      <PageMeta
+        title="Discussion Rooms | EchoRoom"
+        description="Join real-time anonymous discussion rooms on EchoRoom."
+        noIndex
+      />
       {/* Rooms Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-echo-border/60">
         <div>
@@ -87,13 +107,7 @@ export const DiscussionRooms = () => {
         <Button
           size="sm"
           icon={Plus}
-          onClick={() => {
-            if (!isAuthenticated) {
-              alert('Please sign in or create an anonymous identity to start a room.');
-              return;
-            }
-            setShowCreateModal(true);
-          }}
+          onClick={handleOpenCreateModal}
         >
           Create New Room
         </Button>
@@ -101,24 +115,31 @@ export const DiscussionRooms = () => {
 
       {/* Create Room Modal / Overlay */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <Card className="max-w-md w-full p-6 space-y-4 shadow-elevated border-echo-lavender/40">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-room-title"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <Card className="max-w-md w-full p-5 sm:p-6 space-y-4 shadow-elevated border-echo-lavender/40">
             <div className="flex items-center justify-between border-b border-echo-border/50 pb-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-echo-lavender" />
-                <h3 className="text-base font-semibold text-echo-text">Open a Discussion Room</h3>
+                <Sparkles className="w-4 h-4 text-echo-lavender" aria-hidden="true" />
+                <h3 id="create-room-title" className="text-base font-semibold text-echo-text">Open a Discussion Room</h3>
               </div>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setShowCreateModal(false)}
-                className="text-echo-subtle hover:text-echo-text p-1"
+                className="text-echo-subtle hover:text-echo-text p-1 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-echo-lavender/40"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             {formError && (
-              <div className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+              <div role="alert" className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{formError}</span>
               </div>
             )}
@@ -171,9 +192,18 @@ export const DiscussionRooms = () => {
             </Card>
           ))}
         </div>
+      ) : roomsError ? (
+        <Card padding="lg" role="alert" className="text-center py-10 space-y-3 border-echo-rose/30">
+          <AlertCircle className="w-8 h-8 mx-auto text-echo-rose" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-echo-text">Could not load rooms</h3>
+          <p className="text-xs text-echo-muted">{roomsError}</p>
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchRooms}>
+            Try Again
+          </Button>
+        </Card>
       ) : rooms.length === 0 ? (
         <Card padding="lg" className="text-center py-12 space-y-3">
-          <MessageSquare className="w-8 h-8 mx-auto text-echo-subtle" />
+          <MessageSquare className="w-8 h-8 mx-auto text-echo-subtle" aria-hidden="true" />
           <h3 className="text-base font-semibold text-echo-text">No active rooms right now</h3>
           <p className="text-xs text-echo-muted max-w-sm mx-auto">
             The halls are quiet. Feel free to open a room and invite strangers to share a kind conversation.
@@ -182,13 +212,7 @@ export const DiscussionRooms = () => {
             <Button
               size="sm"
               icon={Plus}
-              onClick={() => {
-                if (!isAuthenticated) {
-                  alert('Please sign in or create an anonymous identity to start a room.');
-                  return;
-                }
-                setShowCreateModal(true);
-              }}
+              onClick={handleOpenCreateModal}
             >
               Open the First Room
             </Button>
@@ -201,19 +225,19 @@ export const DiscussionRooms = () => {
             const creatorPseudonym = creator.pseudonym || 'Quiet Founder';
 
             return (
-              <Card key={room._id} hover padding="md" className="space-y-3">
-                <CardHeader>
-                  <div>
-                    <CardTitle className="text-base font-semibold text-echo-text">
+              <Card key={room._id} hover padding="md" className="space-y-3 min-w-0">
+                <CardHeader className="flex-wrap gap-2">
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="text-base font-semibold text-echo-text break-words">
                       {room.title}
                     </CardTitle>
-                    <CardDescription className="mt-1 text-xs text-echo-muted">
+                    <CardDescription className="mt-1 text-xs text-echo-muted break-words">
                       Topic: <span className="text-echo-lavender">{room.topic}</span>
                     </CardDescription>
                   </div>
 
-                  <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-echo-surface border border-echo-border">
-                    <span className="w-2 h-2 rounded-full bg-echo-emerald animate-pulse"></span>
+                  <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-echo-surface border border-echo-border shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-echo-emerald animate-pulse" aria-hidden="true"></span>
                     <span className="text-echo-emerald font-semibold">
                       {room.activeParticipantsCount || 0}
                     </span>
@@ -221,13 +245,13 @@ export const DiscussionRooms = () => {
                   </div>
                 </CardHeader>
 
-                <CardContent>
-                  <p className="text-xs text-echo-subtle">
+                <CardContent className="min-w-0">
+                  <p className="text-xs text-echo-subtle break-words">
                     Started by {creatorPseudonym} • {formatRelativeTime(room.createdAt)}
                   </p>
                 </CardContent>
 
-                <CardFooter className="pt-2">
+                <CardFooter className="pt-2 flex-wrap gap-2">
                   <span className="text-[11px] text-echo-subtle">Ephemeral room • Safe space</span>
                   <Link to={`/rooms/${room._id}`}>
                     <Button size="sm" variant="secondary" icon={MessageSquare}>

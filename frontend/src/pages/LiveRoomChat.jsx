@@ -4,17 +4,15 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import {
   ArrowLeft,
-  Users,
   Send,
-  ShieldAlert,
-  Sparkles,
   AlertCircle,
   DoorOpen,
   PowerOff,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
-import { formatRelativeTime } from '../utils/emotionTheme';
+import { useToast } from '../context/ToastContext';
+import PageMeta from '../components/common/PageMeta';
 import api from '../api/client';
 
 export const LiveRoomChat = () => {
@@ -22,13 +20,15 @@ export const LiveRoomChat = () => {
   const navigate = useNavigate();
   const { user, identity, isAuthenticated } = useAuth();
   const { socket, isConnected } = useSocket();
+  const toast = useToast();
 
   const [room, setRoom] = useState(null);
   const [messages, setMessages] = useState([]);
   const [participantsCount, setParticipantsCount] = useState(1);
-  const [participantsList, setParticipantsList] = useState([]);
   const [inputText, setInputText] = useState('');
   const [isClosed, setIsClosed] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closingRoom, setClosingRoom] = useState(false);
   const [roomError, setRoomError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -65,7 +65,6 @@ export const LiveRoomChat = () => {
     // Handle participant list updates
     socket.on('room:participants', (data) => {
       setParticipantsCount(data.count || 1);
-      setParticipantsList(data.participants || []);
     });
 
     // Handle room closure event
@@ -110,21 +109,28 @@ export const LiveRoomChat = () => {
   };
 
   const handleCloseRoom = async () => {
-    if (!confirm('Are you sure you want to peacefully conclude this discussion room for everyone?')) {
-      return;
-    }
-
+    if (closingRoom) return;
+    setClosingRoom(true);
     try {
       await api.post(`/rooms/${id}/close`);
       setIsClosed(true);
+      setConfirmClose(false);
+      toast.success('Discussion room concluded.');
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to close room.');
+      toast.error(err.response?.data?.message || 'Failed to close room.');
+    } finally {
+      setClosingRoom(false);
     }
   };
 
   if (!isAuthenticated) {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-4">
+        <PageMeta
+          title="Live Discussion Room | EchoRoom"
+          description="Participate in a real-time anonymous discussion room on EchoRoom."
+          noIndex
+        />
         <h2 className="text-xl font-serif font-bold text-echo-text">Anonymous Room Access</h2>
         <p className="text-xs text-echo-muted">
           Please log in to participate in real-time discussion rooms.
@@ -144,44 +150,74 @@ export const LiveRoomChat = () => {
       user?.role === 'admin');
 
   return (
-    <div className="max-w-3xl mx-auto h-[calc(100vh-130px)] md:h-[calc(100vh-100px)] flex flex-col space-y-3">
+    <div className="max-w-3xl mx-auto h-[calc(100dvh-160px)] md:h-[calc(100vh-110px)] flex flex-col space-y-3 min-w-0">
+      <PageMeta
+        title={room?.title ? `${room.title} | EchoRoom` : 'Live Discussion Room | EchoRoom'}
+        description="Real-time anonymous discussion room on EchoRoom."
+        noIndex
+      />
       {/* Room Header */}
-      <div className="flex items-center justify-between p-3.5 rounded-xl bg-echo-surface border border-echo-border shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 sm:p-3.5 rounded-xl bg-echo-surface border border-echo-border shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
+            type="button"
             onClick={handleLeaveRoom}
-            className="text-echo-subtle hover:text-echo-text p-1 transition-colors"
+            className="text-echo-subtle hover:text-echo-text p-1.5 rounded-lg transition-colors shrink-0"
             title="Leave room"
+            aria-label="Leave room"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </button>
-          <div className="truncate">
-            <h2 className="text-sm font-semibold text-echo-text truncate">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-sm font-semibold text-echo-text truncate">
               {room?.title || 'Loading room...'}
-            </h2>
+            </h1>
             <p className="text-[10px] text-echo-subtle truncate">
               Topic: <span className="text-echo-lavender">{room?.topic || 'General'}</span>
+              {!isConnected && !loading && (
+                <span className="ml-2 text-echo-amber">• Reconnecting...</span>
+              )}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-echo-card border border-echo-border">
-            <span className="w-1.5 h-1.5 rounded-full bg-echo-emerald animate-pulse"></span>
+            <span className="w-1.5 h-1.5 rounded-full bg-echo-emerald animate-pulse" aria-hidden="true"></span>
             <span className="text-echo-emerald font-semibold">{participantsCount}</span>
             <span className="text-echo-subtle text-[11px] hidden sm:inline">online</span>
           </span>
 
           {isCreator && !isClosed && (
-            <Button
-              size="sm"
-              variant="danger"
-              icon={PowerOff}
-              onClick={handleCloseRoom}
-              title="End room discussion"
-            >
-              Close Room
-            </Button>
+            confirmClose ? (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="danger"
+                  loading={closingRoom}
+                  onClick={handleCloseRoom}
+                >
+                  Confirm Close
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setConfirmClose(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                variant="danger"
+                icon={PowerOff}
+                onClick={() => setConfirmClose(true)}
+                title="End room discussion"
+              >
+                <span className="hidden sm:inline">Close Room</span>
+              </Button>
+            )
           )}
 
           <Button size="sm" variant="ghost" icon={DoorOpen} onClick={handleLeaveRoom}>
@@ -192,17 +228,20 @@ export const LiveRoomChat = () => {
 
       {/* Error or Closed Notification */}
       {roomError && (
-        <div className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose shrink-0">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div role="alert" className="p-3 rounded-lg bg-echo-rose/15 border border-echo-rose/30 flex items-center gap-2 text-xs text-echo-rose shrink-0">
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{roomError}</span>
         </div>
       )}
 
       {/* Messages Canvas */}
-      <div className="flex-1 overflow-y-auto space-y-3 p-4 rounded-xl bg-echo-card/40 border border-echo-border">
-        <div className="text-center py-2">
-          <span className="text-[11px] text-echo-subtle px-3 py-1 rounded-full bg-echo-surface border border-echo-border/50">
-            Messages in this space are temporary. Speak with kindness and care.
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-3 p-3 sm:p-4 rounded-xl bg-echo-card/40 border border-echo-border">
+        <div className="text-center py-1.5">
+          <span className="inline-block text-[11px] text-echo-subtle px-3 py-1 rounded-full bg-echo-surface border border-echo-border/50">
+            Temporary peer space • Not monitored continuously •{' '}
+            <Link to="/safety" className="text-echo-lavender hover:underline">
+              Safety Guidelines
+            </Link>
           </span>
         </div>
 
@@ -226,7 +265,7 @@ export const LiveRoomChat = () => {
             return (
               <div
                 key={msg._id || idx}
-                className={`space-y-1 ${isMe ? 'ml-auto max-w-md text-right' : 'max-w-md text-left'}`}
+                className={`space-y-1 max-w-[88%] sm:max-w-md ${isMe ? 'ml-auto text-right' : 'text-left'}`}
               >
                 <div
                   className={`flex items-center gap-2 text-[11px] ${
@@ -259,7 +298,7 @@ export const LiveRoomChat = () => {
                 </div>
 
                 <div
-                  className={`p-3 rounded-xl text-xs leading-relaxed inline-block text-left whitespace-pre-wrap ${
+                  className={`p-3 rounded-xl text-xs leading-relaxed inline-block max-w-full text-left whitespace-pre-wrap break-words ${
                     isMe
                       ? 'bg-echo-lavender/15 text-echo-text border border-echo-lavender/30 rounded-tr-none'
                       : 'bg-echo-surface text-echo-text border border-echo-border/70 rounded-tl-none'
