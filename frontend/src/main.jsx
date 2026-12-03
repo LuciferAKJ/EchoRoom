@@ -4,12 +4,15 @@ import './index.css';
 import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
+import { ToastProvider } from './context/ToastContext';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AuthProvider>
       <SocketProvider>
-        <App />
+        <ToastProvider>
+          <App />
+        </ToastProvider>
       </SocketProvider>
     </AuthProvider>
   </StrictMode>

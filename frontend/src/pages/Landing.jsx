@@ -3,10 +3,16 @@ import { Link } from 'react-router-dom';
 import { Sparkles, HeartHandshake, EyeOff, Shield, ArrowRight } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import PageMeta from '../components/common/PageMeta';
 
 export const Landing = () => {
   return (
     <div className="space-y-12 py-8 md:py-16">
+      <PageMeta
+        title="EchoRoom | Anonymous Thoughts & Empathy"
+        description="EchoRoom is an anonymous sanctuary to release raw thoughts, unburden feelings, and receive heartfelt empathy without revealing who you are."
+        canonicalPath="/"
+      />
       {/* Editorial Hero */}
       <section className="text-center max-w-2xl mx-auto space-y-6">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-echo-lavender/10 border border-echo-lavender/20 text-echo-lavender text-xs font-medium">

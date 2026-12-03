@@ -1,40 +1,48 @@
 import React, { useState, useEffect } from 'react';
-import Card, { CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
-import { BarChart3, TrendingUp, Sparkles, Heart, MessageSquare, Compass, Shield } from 'lucide-react';
+import Card, { CardTitle, CardDescription } from '../components/ui/Card';
+import Button from '../components/ui/Button';
+import PageMeta from '../components/common/PageMeta';
+import { BarChart3, Sparkles, AlertCircle, RefreshCw } from 'lucide-react';
 import { getEmotionStyle } from '../utils/emotionTheme';
 import api from '../api/client';
 
 export const CommunityInsights = () => {
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const fetchAnalytics = async () => {
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const res = await api.get('/analytics/community');
+      if (res.data.success) {
+        setAnalytics(res.data.data);
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || 'Unable to load community insights right now.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchAnalytics = async () => {
-      setLoading(true);
-      try {
-        const res = await api.get('/analytics/community');
-        if (res.data.success) {
-          setAnalytics(res.data.data);
-        }
-      } catch (err) {
-        console.error('Failed to load community analytics:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchAnalytics();
   }, []);
 
   const dominantEmotion = analytics?.dominantEmotion || 'Hopeful';
-  const dominantStyle = getEmotionStyle(dominantEmotion);
 
   return (
     <div className="space-y-6">
+      <PageMeta
+        title="Community Insights | EchoRoom"
+        description="Aggregated emotional trends and trending themes across the EchoRoom community."
+        noIndex
+      />
       {/* Header */}
       <div className="pb-2 border-b border-echo-border/60">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-echo-lavender/10 text-echo-lavender text-xs font-medium mb-1">
-          <Sparkles className="w-3 h-3" />
+          <Sparkles className="w-3 h-3" aria-hidden="true" />
           <span>Real-time Community Resonance</span>
         </div>
         <h1 className="text-2xl font-serif font-bold text-echo-text">Community Pulse</h1>
@@ -42,6 +50,18 @@ export const CommunityInsights = () => {
           Aggregated emotional statistics and trending themes across our collective anonymous stream.
         </p>
       </div>
+
+      {errorMsg && (
+        <Card padding="md" role="alert" className="border-echo-rose/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-echo-rose">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchAnalytics}>
+            Try Again
+          </Button>
+        </Card>
+      )}
 
       {/* KPI Highlight Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
